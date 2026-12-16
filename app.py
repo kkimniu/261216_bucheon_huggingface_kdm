@@ -79,7 +79,11 @@ CHUNK_PROMPT = """Reasoning: low
 
 # ---------------- 한도 오류 처리 ----------------
 class RateLimitError(Exception):
-    """요청 한도 초과(429) 또는 크레딧 소진(402)"""
+    """요청 한도 초과(429) — 재시도 · 모델 전환 후에도 실패"""
+
+
+class CreditError(Exception):
+    """크레딧 없음 · 결제 한도 초과(402) — 무료 토큰이거나 계정 크레딧 소진"""
 
 
 def classify_error(e: Exception) -> str:
@@ -102,6 +106,9 @@ def call_with_fallback(func, models: list[str], label: str):
                 return func(model), model
             except Exception as e:
                 last_error, last_kind = e, classify_error(e)
+                if last_kind == "credit":
+                    # 402 는 계정(토큰) 문제라 모델을 바꿔도 같으므로 바로 중단
+                    raise CreditError(str(e)) from e
                 if last_kind == "rate_limit" and attempt < MAX_RETRIES:
                     wait = RETRY_WAIT * (2 ** attempt)
                     st.toast(f"⏳ [{label}] 요청 한도 초과(429) — {wait}초 후 재시도합니다.")
@@ -109,7 +116,7 @@ def call_with_fallback(func, models: list[str], label: str):
                     continue
                 st.toast(f"🔁 [{label}] {model} 실패 → 다음 모델로 전환합니다.")
                 break  # 다음 모델로
-    if last_kind in ("rate_limit", "credit"):
+    if last_kind == "rate_limit":
         raise RateLimitError(str(last_error))
     raise last_error
 
@@ -220,8 +227,12 @@ if st.button("🚀 회의록 만들기", type="primary", disabled=audio_bytes is
             used=f"{used_stt} → {used_llm}", n_chunks=n_chunks,
         )
     except RateLimitError:
-        st.error("⛔ 요청 한도(429) 또는 무료 크레딧을 모두 사용했습니다.")
-        st.info("잠시 후 다시 시도하거나, `.env` 의 HF_TOKEN 을 다른 계정 토큰으로 바꿔 보세요.")
+        st.error("⛔ 요청 한도(429)를 초과했습니다. 재시도와 모델 전환을 모두 해 봤지만 실패했습니다.")
+        st.info("1~2분 정도 기다린 뒤 다시 시도해 주세요.")
+    except CreditError:
+        st.error("💳 이 토큰으로는 사용할 수 있는 크레딧이 없습니다. (402)")
+        st.info("Inference Providers 는 크레딧이 있는 토큰이 필요합니다. 무료 계정 토큰이라면 "
+                "크레딧이 있는(유료) 계정의 토큰으로 `.env` 의 HF_TOKEN 을 바꿔 주세요.")
     except Exception as e:
         st.error(f"처리 중 오류가 발생했습니다: {e}")
         st.info("파일 형식을 확인하거나 사이드바에서 다른 모델을 골라 다시 시도해 보세요.")
