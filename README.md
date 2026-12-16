@@ -1,36 +1,35 @@
-# 📝 회의록 자동 작성기
+# 261216_bucheon_huggingface_kdm
 
-회의 녹음 파일을 올리면 **받아쓰기 → 요약 → 결정사항 · 할 일(담당자/기한)** 까지 자동으로 정리해 주는 Streamlit 웹 서비스입니다.
+> 📝 **회의록 자동 작성기** — 회의 녹음을 올리면 **받아쓰기 → 요약 → 결정사항 · 할 일(담당자/기한)** 까지 자동으로 정리해 주는 Streamlit 웹 서비스
 
-## 주요 기능
+## 기능
 - 🎧 녹음 파일 업로드 (mp3, wav, m4a, flac, ogg, webm) 또는 브라우저에서 바로 녹음
 - 🗣️ Whisper 로 음성 → 텍스트 변환
-- 📋 LLM 으로 회의록 정리: 3줄 요약 / 주요 논의 / 결정 사항 / 할 일 표 / 다음 안건
+- 📋 LLM 으로 회의록 정리: 회의 개요 / 3줄 요약 / 주요 논의 / 결정 사항 / 할 일 표 / 다음 안건
 - ⬇️ 회의록 + 원본 녹취록을 마크다운(.md) 파일로 다운로드
+- 🔁 요청 한도(429) 초과 시 자동 재시도 → 다른 모델로 자동 전환
 
-## 사용 모델 (HuggingFace Inference Providers)
-| 역할 | 기본 모델 | 대체 모델 |
-|---|---|---|
-| 음성 인식 | `openai/whisper-large-v3` | `openai/whisper-large-v3-turbo` |
-| 회의록 정리 | `openai/gpt-oss-120b` | `meta-llama/Llama-3.3-70B-Instruct`, `Qwen/Qwen2.5-72B-Instruct` |
-
-**모델 선택 이유**
-- `whisper-large-v3`: 한국어 인식 정확도가 가장 높은 Whisper 모델
-- `gpt-oss-120b`: 여러 제공자(9곳)가 서비스해 요청 한도에 강하고, 회의 내용 정리·표 작성 능력이 좋음
-
-사이드바에서 모델을 고를 수 있고, 선택한 모델이 실패하면 나머지 모델로 자동 전환됩니다.
+## 파일 구성
+```
+261216_bucheon_huggingface_kdm/
+├─ app.py            # Streamlit 웹 앱 (음성 인식 + 회의록 정리)
+├─ requirements.txt  # 필요한 라이브러리
+├─ README.md         # 사용 설명서
+├─ .gitignore        # .env 등 업로드 제외 목록
+└─ .env              # HF_TOKEN 저장 (직접 생성, 깃허브에 올리지 않음)
+```
 
 ## 설치
-
 ```bash
 git clone https://github.com/kkimniu/261216_bucheon_huggingface_kdm.git
 cd 261216_bucheon_huggingface_kdm
 pip install -r requirements.txt
 ```
 
-## 토큰 설정 (.env)
-1. https://huggingface.co/settings/tokens 에서 토큰 발급 (**Make calls to Inference Providers** 권한 체크)
-2. 프로젝트 폴더에 `.env` 파일을 만들고 아래처럼 작성
+## HF 토큰 설정 (HF_TOKEN)
+1. https://huggingface.co/settings/tokens 에서 **Create new token**
+2. **Fine-grained** 선택 → **Make calls to Inference Providers** 권한 체크 → 생성
+3. 프로젝트 폴더에 `.env` 파일을 만들고 아래처럼 작성
 
 ```
 HF_TOKEN=hf_xxxxxxxxxxxxxxxx
@@ -40,22 +39,54 @@ HF_TOKEN=hf_xxxxxxxxxxxxxxxx
 - `.env` 는 `.gitignore` 에 등록되어 있어 깃허브에 올라가지 않습니다.
 
 ## 실행
-
 ```bash
 streamlit run app.py
 ```
 
-명령을 입력하면 브라우저에 웹페이지(http://localhost:8501)가 열립니다.
-1. 녹음 파일 업로드 또는 🎙️ 탭에서 바로 녹음
+브라우저에 웹페이지(http://localhost:8501)가 열립니다.
+1. **📁 파일 업로드** 탭에서 녹음 파일을 올리거나 **🎙️ 바로 녹음** 탭에서 녹음
 2. **🚀 회의록 만들기** 클릭
-3. 결과 확인 후 **⬇️ 다운로드**
+3. 회의록 확인 후 **⬇️ 회의록 다운로드 (.md)**
+
+## 동작 흐름도 (Flowchart)
+```mermaid
+flowchart TD
+    A[🎧 회의 녹음<br/>파일 업로드 / 바로 녹음] --> B[🗣️ 음성 인식<br/>whisper-large-v3]
+    B -->|429 · 실패| B2[🔁 재시도 → whisper-large-v3-turbo]
+    B --> C[📝 녹취록 텍스트]
+    B2 --> C
+    C --> D{4,000자 초과?}
+    D -->|예| E[✂️ 구간별로 잘라 먼저 요약]
+    D -->|아니오| F[📋 회의록 정리<br/>gpt-oss-120b]
+    E --> F
+    F -->|429 · 실패| F2[🔁 재시도 → Llama-3.3-70B → Qwen2.5-72B]
+    F --> G[📄 회의록 화면 표시<br/>요약 · 결정사항 · 할 일 표]
+    F2 --> G
+    G --> H[⬇️ .md 파일 다운로드]
+```
+
+## 실행 화면
+![실행 화면](images/screenshot.png)
+
+## 사용 모델
+| 역할 | 기본 모델 | 대체 모델 |
+|---|---|---|
+| 음성 인식 | [`openai/whisper-large-v3`](https://huggingface.co/openai/whisper-large-v3) | `openai/whisper-large-v3-turbo` |
+| 회의록 정리 | [`openai/gpt-oss-120b`](https://huggingface.co/openai/gpt-oss-120b) | `meta-llama/Llama-3.3-70B-Instruct`, `Qwen/Qwen2.5-72B-Instruct` |
+
+- 모두 `huggingface_hub` 의 `InferenceClient` 로 **HuggingFace Inference Providers** 를 통해 호출합니다.
+- `whisper-large-v3`: 한국어 인식 정확도가 가장 높은 Whisper 모델
+- `gpt-oss-120b`: 여러 제공자(9곳)가 서비스해 요청 한도에 강하고, 회의 내용 정리·표 작성 능력이 좋음
+- 사이드바에서 모델을 고를 수 있고, 선택한 모델이 실패하면 나머지 모델로 자동 전환됩니다.
+
+---
 
 ## 🚦 토큰 한도(Rate Limit) 대응
 | 상황 | 대응 |
 |---|---|
 | 모든 오류 | `try/except` 로 잡아 화면에 안내 메시지 표시 (앱이 멈추지 않음) |
 | **429 Too Many Requests** (요청 한도 초과) | 오류를 따로 구분 → 3초, 6초 기다렸다 **자동 재시도** (최대 2회) |
-| 재시도 후에도 실패 | 사이드바의 **다른 모델로 자동 전환** |
+| 재시도 후에도 실패 | **다른 모델로 자동 전환** |
 | **402** (무료 크레딧 소진) | 한도 오류로 구분해 "잠시 후 재시도 또는 다른 계정 토큰으로 교체" 안내 |
 
 ## 💰 토큰 절약 방법
@@ -69,11 +100,3 @@ streamlit run app.py
 - **역할**: "너는 10년 차 베테랑 회의록 작성 비서다"
 - **말투**: '~함', '~예정' 같은 간결한 개조식 문체
 - **규칙**: 정해진 마크다운 형식만 출력 / 녹취록에 없는 내용 지어내기 금지 / 모르면 '미정' / 담당자·기한 있는 일은 반드시 할 일 표에 포함
-
-## 파일 구성
-```
-├─ app.py            # Streamlit 웹 앱
-├─ requirements.txt  # 필요한 라이브러리
-├─ README.md
-└─ .gitignore        # .env 제외
-```
