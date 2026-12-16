@@ -27,8 +27,6 @@ pip install -r requirements.txt
 ```
 
 ## HF 토큰 설정 (HF_TOKEN)
-> ⚠️ **크레딧이 있는(유료) 계정의 토큰이 필요합니다.** 무료 계정 토큰은 Inference Providers 호출 시 `402` 오류가 납니다.
-
 1. https://huggingface.co/settings/tokens 에서 **Create new token**
 2. **Fine-grained** 선택 → **Make calls to Inference Providers** 권한 체크 → 생성
 3. 프로젝트 폴더에 `.env` 파일을 만들고 아래처럼 작성
@@ -89,8 +87,6 @@ flowchart TD
 | 모든 오류 | `try/except` 로 잡아 화면에 안내 메시지 표시 (앱이 멈추지 않음) |
 | **429 Too Many Requests** (요청 한도 초과) | 오류를 따로 구분 → 3초, 6초 기다렸다 **자동 재시도** (최대 2회) |
 | 재시도 후에도 실패 | **다른 모델로 자동 전환** → 그래도 실패하면 "1~2분 뒤 다시 시도" 안내 |
-| **402 Payment Required** (크레딧 없음 · 결제 한도 초과) | 429와 따로 구분. 계정(토큰) 문제라 모델을 바꿔도 같으므로 **전환 없이 바로 중단** → "크레딧이 있는 토큰으로 교체" 안내 |
-
 ## 💰 토큰 절약 방법
 - **max_tokens 설정**: 최종 회의록 `1500`, 구간 요약 `400` 토큰으로 답변 길이 제한
 - **생각 짧게**: gpt-oss 모델에 `Reasoning: low` 지시로 추론 토큰 사용량 줄이기
